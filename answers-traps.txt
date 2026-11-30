@@ -1,0 +1,23 @@
+Question 1:
+Tham số nằm ở 8 thanh ghi từ a0 đến a7; số 13 thì nằm ở thanh ghi a2
+
+Question 2:
+Trong main không có lệnh gọi f, và f cũng không có lệnh gọi g.
+Vì f và g nhỏ nên trình biên dịch gộp (inline) chúng vào nơi gọi.
+f(8) = 11 nên f(8) + 1 = 12, được trình biên dịch tính sẵn lúc biên dịch.
+
+Question 3:
+Lệnh printf ở địa chỉ 000000000000072c
+
+Question 4:
+ra = 0x3c. Vì lệnh jal tại 0x38 dài 4 byte, nên địa chỉ lệnh kế tiếp là 0x38 + 4 = 0x3c
+
+Question 5:
+Output : He110 World
+Vì 57616 = 0xe110 và little-endian lưu i thành các byte 72 6c 64 00 theo địa chỉ tăng dần tức chuỗi "rld"
+Nếu là big-endian: đặt i = 0x726c6400 và không cần đổi 57616 vì nó làm việc với số nguyên nên luôn như vậy cho dù byte theo thứ tự nào
+
+Question 6:
+Sau y= là giá trị rác đang nằm trong thanh ghi a2, không đoán trước được.
+Vì format cần 2 số nguyên nhưng chỉ truyền 1, nên printf vẫn đọc y từ a2,
+mà người gọi không ghi gì vào a2, nên nó còn giữ giá trị cũ.
