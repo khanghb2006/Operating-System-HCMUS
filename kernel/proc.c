@@ -146,6 +146,11 @@ found:
   p->context.ra = (uint64)forkret;
   p->context.sp = p->kstack + PGSIZE;
 
+  p->alarm_interval = 0;
+  p->alarm_ticks = 0;
+  p->alarm_handler = 0;
+  p->alarm_active = 0;
+
   return p;
 }
 
@@ -698,4 +703,22 @@ procdump(void)
     printk("%d %s %s", p->pid, state, p->name);
     printk("\n");
   }
+}
+
+uint64 sys_sigalarm(void) {
+  struct proc *p = myproc();
+  argint(0 , &p->alarm_interval);
+  argaddr(1 , &p->alarm_handler);
+  p->alarm_ticks = 0;
+  return 0; 
+}
+
+uint64 sys_sigreturn(void) {
+  struct proc *p = myproc();
+
+  if (!p -> alarm_active)
+    return -1;
+  *p->trapframe = p->alarm_saved;
+  p->alarm_active = 0;
+  return p->trapframe->a0;
 }

@@ -140,6 +140,7 @@ panic(char *s)
   panicking = 1;
   printk("panic: ");
   printk("%s\n", s);
+  backtrace(); // run fore freeze
   panicked = 1; // freeze uart output from other CPUs
   for (;;)
     ;
@@ -149,4 +150,19 @@ void
 printkinit(void)
 {
   initlock(&pr.lock, "pr");
+}
+
+
+// Print the return addresses of every frame on the current
+void backtrace(void) {
+  uint64 fp = r_fp();
+  uint64 bottom = PGROUNDDOWN(fp); // the kernel stack is exactly one page
+  uint64 top = PGROUNDUP(fp);
+
+  printk("backtrace:\n");
+  while (fp > bottom && fp < top) {
+    uint64 ra = *(uint64*)(fp - 8); // save return address
+    printk("%p\n" , (void*) ra);
+    fp = *(uint64*)(fp - 16); // caller's frame pointer
+  }
 }

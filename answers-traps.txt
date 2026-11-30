@@ -1,23 +1,51 @@
 Question 1:
-Tham số nằm ở 8 thanh ghi từ a0 đến a7; số 13 thì nằm ở thanh ghi a2
+Tham số nằm ở 8 thanh ghi từ a0 đến a7; số 13 nằm ở thanh ghi a2.
+Trong lời gọi printf: a0 = địa chỉ chuỗi định dạng, a1 = 12, a2 = 13.
+Dẫn chứng (user/call.asm, <main>):
+    2c:  4635       li    a2,13
+    2e:  45b1       li    a1,12
+    30:  00001517   auipc a0,0x1
+    34:  8b050513   addi  a0,a0,-1872 # 8e0
 
 Question 2:
 Trong main không có lệnh gọi f, và f cũng không có lệnh gọi g.
 Vì f và g nhỏ nên trình biên dịch gộp (inline) chúng vào nơi gọi.
-f(8) = 11 nên f(8) + 1 = 12, được trình biên dịch tính sẵn lúc biên dịch.
+f(8) = 11 nên f(8) + 1 = 12, được tính sẵn lúc biên dịch.
+Dẫn chứng:
+    <main>  2e:  45b1   li     a1,12      (nạp thẳng 12, không có jal tới f hay g)
+    <g>      8:  250d   addiw  a0,a0,3    (thân của g)
+    <f>     1a:  250d   addiw  a0,a0,3    (g được inline vào f, không có lệnh gọi g)
 
 Question 3:
-Lệnh printf ở địa chỉ 000000000000072c
+Hàm printf nằm ở địa chỉ 0x72c.
+Dẫn chứng:
+    000000000000072c <printf>:
+    38:  6f4000ef   jal 72c <printf>
 
 Question 4:
-ra = 0x3c. Vì lệnh jal tại 0x38 dài 4 byte, nên địa chỉ lệnh kế tiếp là 0x38 + 4 = 0x3c
+ra = 0x3c.
+Lệnh gọi printf ở 0x38 dài 4 byte, nên ra = địa chỉ lệnh kế tiếp = 0x38 + 4 = 0x3c.
+(Đề ghi jalr, bản biên dịch này dùng jal; cả hai đều ghi địa chỉ lệnh kế tiếp vào ra.)
+Dẫn chứng:
+    38:  6f4000ef   jal 72c <printf>
+    3c:  4501       li  a0,0
 
 Question 5:
-Output : He110 World
-Vì 57616 = 0xe110 và little-endian lưu i thành các byte 72 6c 64 00 theo địa chỉ tăng dần tức chuỗi "rld"
-Nếu là big-endian: đặt i = 0x726c6400 và không cần đổi 57616 vì nó làm việc với số nguyên nên luôn như vậy cho dù byte theo thứ tự nào
+Output: HE110 World
+- 57616 = 0xE110. xv6 in hex bằng chữ hoa nên %x ra E110.
+- RISC-V là little-endian nên i = 0x00646c72 được lưu theo địa chỉ tăng dần
+  là 72 6c 64 00, tức 'r' 'l' 'd' '\0', nên %s in ra "rld".
+- Nếu là big-endian: đặt i = 0x726c6400. Không cần đổi 57616, vì %x in giá trị
+  của số nguyên, không phụ thuộc thứ tự byte trong bộ nhớ.
+Dẫn chứng:
+    user/printf.c:7   static char digits[] = "0123456789ABCDEF";
 
 Question 6:
-Sau y= là giá trị rác đang nằm trong thanh ghi a2, không đoán trước được.
-Vì format cần 2 số nguyên nhưng chỉ truyền 1, nên printf vẫn đọc y từ a2,
-mà người gọi không ghi gì vào a2, nên nó còn giữ giá trị cũ.
+Sau y= là một giá trị không xác định, đang nằm sẵn trong thanh ghi a2.
+Format cần 2 số nguyên nhưng chỉ truyền 1: x lấy từ a1 (= 3), y lấy từ a2.
+Người gọi không ghi gì vào a2 nên nó còn giữ giá trị cũ.
+Dẫn chứng (user/call.asm, <printf>):
+    734:  e40c       sd   a1,8(s0)      (lưu a1 lên stack)
+    736:  e810       sd   a2,16(s0)     (lưu a2 lên stack)
+    746:  00840613   addi a2,s0,8       (va_start trỏ vào chỗ lưu a1)
+va_arg đọc lần lượt từ đó, nên giá trị thứ hai chính là a2 cũ.
