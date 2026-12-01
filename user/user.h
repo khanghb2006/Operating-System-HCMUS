@@ -25,6 +25,8 @@ char *sys_sbrk(int, int);
 int pause(int);
 int uptime(void);
 int sync(void);
+int sigalarm(int ticks, void (*handler)(void)); // PART 1 - TASK 3
+int sigreturn(void); // PART 1 - TASK 3
 
 // ulib.c
 int stat(const char *, struct stat *);

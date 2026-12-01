@@ -125,6 +125,12 @@ found:
   p->pid = allocpid();
   p->state = USED;
 
+  // PART 1 - TASK 3: Allocate a trapframe page.
+  p->alarm_interval = 0;
+  p->alarm_elapsed = 0;
+  p->alarm_handler = 0;
+  p->alarm_active = 0;
+
   // Allocate a trapframe page.
   if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
     freeproc(p);

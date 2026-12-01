@@ -1,0 +1,27 @@
+PART 1 – TRAPS
+Task 1 – RISC-V assembly 
+
+1, 
+Trong RISC-V, lời gọi printf("%d %d\n", f(8) + 1, 13), 13 là đối số thứ 3 nên sẽ được truyền qua thanh ghi a2. Lệnh li a2,13 tại địa chỉ 0x24 trong user/call.asm xác nhận điều này.
+
+2,
+Trong assembly của main, không có lệnh gọi f() hay g(). Compiler đã inline hai hàm và tính trước f(8)+1 = (8+3)+1 = 12. Lệnh li a1,12 tại địac hỉ 0x26 nạp kết quả vào a1 trước khi gọi printf.
+
+3, 
+Hàm printf nằm tại địa chỉ 0x706, được xác nhận thông qua lệnh jal 706 <printf> tại địa chỉ 0x30.
+
+4,
+Địa chỉ quay về (ra): 0x34 
+Khi CPU thực thi jal 706 <printf> tại 0x30, nó lưu địa chỉ của lệnh kế tiếp (0x34) vào thanh ghi ra, rồi nhảy đến printf tại 0x706. Khi printf chạy xong, CPU quay về 0x34 để thực thi li a0,0.
+
+5,
+Output của đoạn code: HE110 World
+- %x in giá trị 57616 dưới dạng hex là E110. Nên ghép với chữ H, ta được HE110
+- ì xv6 đang chạy ở chế độ little-endian, số i = 0x00646c72 được lưu trong RAM theo thứ tự ngược về 72 6c 64 00, từ địa chỉ thấp đến cao. %s đọc từ &i và in mỗi byte như một ký tự ASCII (rld) rồi dừng ở byte 00. Nên ghép với Wo có sẵn, ta được World
+
+Nếu RISC-V dùng big-endian, nó sẽ đọc các byte 72 6c 64 00 theo đúng thứ tự đó. Vì thế ta gán i giá trị theo đsúng thứ tự muốn đọc: usigned int i = 0x726c6400
+
+Vì việc đổi endianness chỉ đồi thứ tự lưu byte trong RAM nên %x nhận giá trị 57617 và in dưới dạng hex là E110. Vì thế ta giữ nguyên 57616
+
+6, 
+Đối với printf("x=%d y=%d", 3), x in ra 3 vì %d đầu tiên lấy đối số 3 từ thanh ghi a1. Khi đến %d thứ hai, printf cố đọc đối số kế tiếp từ vị trí tương ứng với a2, nhưng lời gọi chỉ truyền một số. Vì vậy, giá trị in sau 'y=' không xác định.
