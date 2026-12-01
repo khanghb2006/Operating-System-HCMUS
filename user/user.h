@@ -25,6 +25,11 @@ char *sys_sbrk(int, int);
 int pause(int);
 int uptime(void);
 int sync(void);
+int interpose(int mask, const char *path);
+
+// PART 1 - TASK 3
+int sigalarm(int ticks, void (*handler)(void));
+int sigreturn(void);
 
 // ulib.c
 int stat(const char *, struct stat *);

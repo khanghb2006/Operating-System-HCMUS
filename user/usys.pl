@@ -43,3 +43,7 @@ entry("sbrk");
 entry("pause");
 entry("uptime");
 entry("sync");
+entry("interpose");
+# PART 1 - TASk 3
+entry("sigalarm");
+entry("sigreturn");

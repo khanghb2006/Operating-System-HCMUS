@@ -209,19 +209,10 @@ UPROGS=\
 	$U/_dorphan\
 	$U/_sync\
 
-
-
-
 ifeq ($(LAB),syscall)
 UPROGS += \
 	$U/_attack\
 	$U/_secret
-endif
-
-ifeq ($(LAB),traps)
-UPROGS += \
-	$U/_call\
-	$U/_bttest
 endif
 
 ifeq ($(LAB),lazy)
@@ -237,6 +228,13 @@ endif
 ifeq ($(LAB),thread)
 UPROGS += \
 	$U/_uthread
+
+ifeq ($(LAB),traps)
+UPROGS += \
+	$U/_call \
+	$U/_bttest \
+	$U/_alarmtest
+endif
 
 $U/uthread_switch.o : $U/uthread_switch.S
 	$(CC) $(CFLAGS) -c -o $U/uthread_switch.o $U/uthread_switch.S

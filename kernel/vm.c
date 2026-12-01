@@ -7,6 +7,7 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "fs.h"
+static uint64 cow_split(pte_t *pte);
 
 /*
  * the kernel's page table.
@@ -301,23 +302,33 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
   pte_t *pte;
   uint64 pa, i;
   uint flags;
-  char *mem;
 
   for (i = 0; i < sz; i += PGSIZE) {
-    if ((pte = walk(old, i, 0)) == 0)
-      continue; // page table entry hasn't been allocated
-    if ((*pte & PTE_V) == 0)
-      continue; // physical page hasn't been allocated
+    pte = walk(old, i, 0);
+    if (pte == 0 || (*pte & PTE_V) == 0)
+      continue;
+
     pa = PTE2PA(*pte);
     flags = PTE_FLAGS(*pte);
-    if ((mem = kalloc()) == 0)
+
+    if (flags & PTE_W)
+      flags = (flags & ~PTE_W) | PTE_COW;
+
+    if (mappages(new, i, PGSIZE, pa, flags) != 0)
       goto err;
-    memmove(mem, (char *)pa, PGSIZE);
-    if (mappages(new, i, PGSIZE, (uint64)mem, flags) != 0) {
-      kfree(mem);
-      goto err;
-    }
+
+    kaddref((void *)pa); // PART 2 - COW
   }
+
+  for (i = 0; i < sz; i += PGSIZE) {
+    pte = walk(old, i, 0);
+    if (pte == 0 || (*pte & PTE_V) == 0)
+      continue;
+
+    if (*pte & PTE_W)
+      *pte = (*pte & ~PTE_W) | PTE_COW;
+  }
+
   return 0;
 
 err:
@@ -354,13 +365,22 @@ copyout(pagetable_t pagetable, uint64 psz, uint64 dstva, char *src, uint64 len)
 
     pa0 = walkaddr(pagetable, va0);
     if (pa0 == 0) {
-      if ((pa0 = vmfault(pagetable, psz, va0, 0)) == 0) {
+      pa0 = vmfault(pagetable, psz, va0, 0);
+      if (pa0 == 0)
         return -1;
-      }
     }
 
     pte = walk(pagetable, va0, 0);
-    // forbid copyout over read-only user text pages.
+    if (pte == 0)
+      return -1;
+
+    if (*pte & PTE_COW) {
+      pa0 = vmfault(pagetable, psz, va0, 0);
+      if (pa0 == 0)
+        return -1;
+    }
+
+    // Forbid writes to read-only user text pages.
     if ((*pte & PTE_W) == 0)
       return -1;
 
@@ -373,6 +393,7 @@ copyout(pagetable_t pagetable, uint64 psz, uint64 dstva, char *src, uint64 len)
     src += n;
     dstva = va0 + PGSIZE;
   }
+
   return 0;
 }
 
@@ -459,21 +480,31 @@ uint64
 vmfault(pagetable_t pagetable, uint64 psz, uint64 va, int read)
 {
   uint64 mem;
+  pte_t *pte;
 
-  if (va >= psz)
+  if (va >= psz || va >= MAXVA)
     return 0;
+
   va = PGROUNDDOWN(va);
-  if (ismapped(pagetable, va)) {
-    return 0;
+  pte = walk(pagetable, va, 0);
+
+  if (pte != 0 && (*pte & PTE_V) != 0) {
+    if (read)
+      return 0;
+
+    return cow_split(pte);
   }
+
   mem = (uint64)kalloc();
   if (mem == 0)
     return 0;
+
   memset((void *)mem, 0, PGSIZE);
   if (mappages(pagetable, va, PGSIZE, mem, PTE_W | PTE_U | PTE_R) != 0) {
     kfree((void *)mem);
     return 0;
   }
+
   return mem;
 }
 
@@ -488,4 +519,30 @@ ismapped(pagetable_t pagetable, uint64 va)
     return 1;
   }
   return 0;
+}
+
+// PART 2 - COW
+static uint64
+cow_split(pte_t *pte)
+{
+  uint64 old_pa;
+  char *new_page;
+  uint flags;
+  uint required_flags = PTE_V | PTE_U | PTE_COW;
+
+  if (pte == 0 || (*pte & required_flags) != required_flags)
+    return 0;
+
+  old_pa = PTE2PA(*pte);
+  new_page = kalloc();
+  if (new_page == 0)
+    return 0;
+
+  memmove(new_page, (void *)old_pa, PGSIZE);
+
+  flags = (PTE_FLAGS(*pte) | PTE_W) & ~PTE_COW;
+  *pte = PA2PTE((uint64)new_page) | flags;
+
+  kfree((void *)old_pa);
+  return (uint64)new_page;
 }

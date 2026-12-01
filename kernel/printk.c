@@ -134,6 +134,29 @@ printk(char *fmt, ...)
   return 0;
 }
 
+// PART 1 - TASK 2
+void 
+backtrace(void)
+{
+  uint64 fp = r_fp();
+  uint64 stack_bottom = PGROUNDDOWN(fp);
+  uint64 stack_top = PGROUNDUP(fp);
+
+  printk("backtrace:\n");
+
+  while (fp >= stack_bottom + 16 && fp < stack_top) {
+    uint64 ra = *(uint64 *)(fp - 8);
+    uint64 caller_fp = *(uint64 *)(fp - 16);
+
+    printk("%p\n", (void *)ra);
+
+    if (caller_fp <= fp || caller_fp % 8 != 0)
+      break;
+
+    fp = caller_fp;
+  }
+}
+
 void
 panic(char *s)
 {

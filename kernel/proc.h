@@ -100,5 +100,13 @@ struct proc {
   struct context context;      // swtch() here to run process
   struct file *ofile[NOFILE];  // Open files
   struct inode *cwd;           // Current directory
-  char name[16];               // Process name (debugging)
+  // Lab 2
+  char name[16];        // Process name (debugging)
+  uint interpose_mask;  // Bit n blocks syscall n.
+  // PART 1 - TASK 3
+  int alarm_interval;               // Cycles between alarms
+  int alarm_elapsed;                // Number of cycles elapsed since last alarm
+  uint64 alarm_handler;             // Address of function in user space
+  int alarm_active;                 // 1 if the alarm handler is currently running, 0 otherwise
+  struct trapframe alarm_saved_tf;  // Trapframe to save the state of the process before the alarm handler is invoked
 };

@@ -60,6 +60,7 @@ void            ireclaim(int);
 void*           kalloc(void);
 void            kfree(void *);
 void            kinit(void);
+void            kaddref(void *pa); // PART 2 - COW
 
 // log.c
 void            initlog(int, struct superblock*);
@@ -77,6 +78,8 @@ int             pipewrite(struct pipe*, uint64, int);
 int             printk(char*, ...) __attribute__ ((format (printf, 1, 2)));
 void            panic(char*) __attribute__((noreturn));
 void            printkinit(void);
+void            backtrace(void); // PART 1 - TASK 2
+
 
 // proc.c
 int             cpuid(void);
@@ -165,11 +168,13 @@ void            uvmunmap(pagetable_t, uint64, uint64, int);
 void            uvmclear(pagetable_t, uint64);
 pte_t *         walk(pagetable_t, uint64, int);
 uint64          walkaddr(pagetable_t, uint64);
-int             copyout(pagetable_t, uint64, uint64, char *, uint64);
 int             copyin(pagetable_t, uint64, char *, uint64, uint64);
 int             copyinstr(pagetable_t, uint64, char *, uint64, uint64);
 int             ismapped(pagetable_t, uint64);
 uint64          vmfault(pagetable_t, uint64, uint64, int);
+
+int copyout(pagetable_t pagetable, uint64 psz, uint64 dstva, char *src, uint64 len);
+
 
 // plic.c
 void            plicinit(void);

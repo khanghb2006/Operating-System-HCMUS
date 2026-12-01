@@ -85,6 +85,22 @@ usertrap(void)
   if (which_dev == 2)
     yield();
 
+  // Handle the alarm and yield on a timer interrupt.
+  if (which_dev == 2) {
+    if (p->alarm_interval > 0 && !p->alarm_active) {
+      p->alarm_elapsed++;
+
+      if (p->alarm_elapsed >= p->alarm_interval) {
+        p->alarm_elapsed = 0;
+        p->alarm_saved_tf = *p->trapframe;
+        p->alarm_active = 1;
+        p->trapframe->epc = p->alarm_handler;
+      }
+    }
+
+    yield();
+  }
+
   prepare_return();
 
   // the user page table to switch to, for trampoline.S

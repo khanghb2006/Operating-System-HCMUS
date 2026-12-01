@@ -15,6 +15,8 @@ r_mhartid()
 #define MSTATUS_MPP_M    (3L << 11)
 #define MSTATUS_MPP_S    (1L << 11)
 #define MSTATUS_MPP_U    (0L << 11)
+// PART 2 - COW
+#define PTE_COW          (1L << 8) 
 
 static inline uint64
 r_mstatus()
@@ -333,6 +335,16 @@ r_sp()
   uint64 x;
   asm volatile("mv %0, sp" : "=r"(x));
   return x;
+}
+
+// PART 1 - TASK 2
+// Copy the value in s0 into fp.
+static inline uint64
+r_fp(void)
+{
+  uint64 fp;
+  asm volatile("mv %0, s0" : "=r" (fp));
+  return fp;
 }
 
 // read and write tp, the thread pointer, which xv6 uses to hold
