@@ -1,0 +1,20 @@
+Question 1:
+
+Hàm tulip_xmit() phải hoạt động theo cơ chế non-blocking I/O vì NIC truyền dữ liệu độc lập với CPU thông qua DMA, cho phép CPU tiếp tục thực hiện công việc khác mà không cần chờ thiết bị I/O hoàn thành.
+
+Transmit buffer không được giải phóng ngay khi hàm trả về
+vì khi OWN = 1, NIC vẫn sở hữu descriptor và có thể tiếp tục
+truy cập buffer.
+
+Trong driver đã triển khai, buffer cũ chỉ được giải phóng
+bằng kfree() khi descriptor được tái sử dụng, OWN = 0 và
+tx_bufs[i] != 0. Nếu OWN = 1, driver giữ nguyên buffer cũ,
+loại bỏ và giải phóng buffer mới.
+
+Question2:
+
+Bit OWN xác định quyền sở hữu Receive Descriptor giữa CPU và NIC. Khi OWN = 1, NIC sở hữu descriptor và có thể ghi dữ liệu vào buffer thông qua DMA. Khi OWN = 0, CPU sở hữu descriptor và có thể xử lý gói tin đã nhận.
+
+Nếu interrupt handler không trả descriptor lại cho NIC, RX Ring sẽ dần hết descriptor khả dụng, khiến quá trình nhận dữ liệu bị tạm dừng và các gói tin mới có thể bị loại bỏ (packet loss).
+
+Việc ghi 1 vào CSR2 (Receive Poll Demand) thông báo cho NIC kiểm tra lại RX Ring và tiếp tục nhận dữ liệu nếu trước đó bị tạm dừng do thiếu descriptor.
