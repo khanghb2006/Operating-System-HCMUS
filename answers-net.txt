@@ -1,0 +1,24 @@
+Cau hoi 1:
+(chua tra loi)
+
+Cau hoi 2:
+(chua tra loi)
+
+Cau hoi 3:
+Moi goi UDP dang xep hang giu nguyen mot page 4096 byte lay tu kalloc(). Page chi
+duoc tra lai khi recv() lay goi ra hoac khi unbind() free hang doi. Ben gui muon
+gui bao nhieu cung duoc, con kernel khong dieu khien duoc toc do do. Neu khong co
+gioi han, mot process bind port nhung khong bao gio goi recv() (hoac recv() cham),
+trong khi ben kia flood goi UDP vao port do, se lam hang doi lon mai va chiem het
+page trong cua kernel. Khi do kalloc() tra ve 0 o moi noi khac (tao process, doc
+file, nhan goi cho port khac), nghia la ca he thong bi tu choi dich vu (DoS).
+
+Gioi han PORT_QUEUE_LEN = 16 chan tran bo nho: moi port giu toi da 16 page. Trong
+ip_rx(), port_enqueue() tra ve -1 khi hang doi day va goi tin bi kfree() ngay. Dieu
+nay chap nhan duoc vi UDP khong dam bao giao hang.
+
+Moi port co hang doi rieng (q[], head, count trong struct port) nen ip_rx() chi
+kiem tra count cua dung port dich. Port day chi lam mat goi cua chinh no. Neu dung
+mot hang doi chung, mot port bi flood se chiem het cho va lam goi DNS hay ping cua
+cac port khac bi bo theo. Gioi han theo tung port cach ly cac client voi nhau, mot
+client cham hay doc hai khong the doi cac client con lai.
