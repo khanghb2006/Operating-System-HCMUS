@@ -16,7 +16,7 @@
 // Task 1: Ring configuration
 #define TX_RING_SIZE 4
 #define RX_RING_SIZE 4
-#define RX_BUF_SIZE 1020
+#define RX_BUF_SIZE  1020
 
 // Descriptor flags
 #define DESC_OWN    (1U << 31)
@@ -24,8 +24,12 @@
 #define RX_END_RING (1U << 25)
 
 // CSR register offsets
-#define CSR(n) ((n) * 2)
+#define CSR(n)   ((n) * 2)
 #define CSR0_SWR (1U << 0)
+
+// CSR5 : status register
+#define CSR5_TI (1U << 0)
+#define CSR5_RI (1U << 6)
 
 // CSR6: Operation Mode Register
 #define CSR6_MBO (1U << 25)
@@ -52,23 +56,23 @@
 #define RX_LAST_SEG  (1U << 8)
 #define RX_ERROR     (1U << 15)
 
-#define ETH_CRC_SIZE 4
+#define ETH_CRC_SIZE    4
 #define ETH_HEADER_SIZE 14
 
 // Transmit descriptor
 struct tx_desc {
-    uint32 tdes0;
-    uint32 tdes1;
-    uint32 tdes2;
-    uint32 tdes3;
+  uint32 tdes0;
+  uint32 tdes1;
+  uint32 tdes2;
+  uint32 tdes3;
 };
 
 // Receive descriptor
 struct rx_desc {
-    uint32 rdes0;
-    uint32 rdes1;
-    uint32 rdes2;
-    uint32 rdes3;
+  uint32 rdes0;
+  uint32 rdes1;
+  uint32 rdes2;
+  uint32 rdes3;
 };
 
 // Descriptor rings
@@ -197,10 +201,7 @@ tulip_xmit(char *buf, int len)
   desc->tdes3 = 0;
 
   // Set packet length and segment flags
-  desc->tdes1 = (uint32)len |
-                TX_FIRST_SEG |
-                TX_LAST_SEG |
-                TX_INT_COMP;
+  desc->tdes1 = (uint32)len | TX_FIRST_SEG | TX_LAST_SEG | TX_INT_COMP;
 
   // Preserve the end-of-ring flag
   if (i == TX_RING_SIZE - 1)
@@ -222,12 +223,8 @@ tulip_xmit(char *buf, int len)
   release(&tx_lock);
 }
 
-void
-tulip_interrupt(void)
+static void tulip_rx_drain(void)
 {
-  // Acknowledge the interrupt
-  uint32 status = regs[CSR(5)];
-  regs[CSR(5)] = status;
 
   acquire(&rx_lock);
 
@@ -253,10 +250,8 @@ tulip_interrupt(void)
     char *newbuf = 0;
 
     // Check that the descriptor contains a valid complete frame
-    if (!(rx_status & RX_ERROR) &&
-        (rx_status & RX_FIRST_SEG) &&
-        (rx_status & RX_LAST_SEG) &&
-        len >= ETH_HEADER_SIZE + ETH_CRC_SIZE &&
+    if (!(rx_status & RX_ERROR) && (rx_status & RX_FIRST_SEG) &&
+        (rx_status & RX_LAST_SEG) && len >= ETH_HEADER_SIZE + ETH_CRC_SIZE &&
         len <= RX_BUF_SIZE) {
       newbuf = kalloc();
     }
@@ -296,4 +291,13 @@ tulip_interrupt(void)
   regs[CSR(2)] = 1;
 
   release(&rx_lock);
+}
+
+void tulip_interrupt(void) {
+  uint32 status;
+
+  while((status = regs[CSR(5)]) & (CSR5_RI | CSR5_TI)) {
+    regs[CSR(5)] = status;
+    tulip_rx_drain();
+  }
 }

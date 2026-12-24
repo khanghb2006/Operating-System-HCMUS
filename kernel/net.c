@@ -12,16 +12,16 @@
 
 // xv6's ethernet MAC and IP addresses.
 // these are determined by qemu.
-static uint8 local_mac[ETHADDR_LEN] = { 0x52, 0x54, 0x00, 0x12, 0x34, 0x56 };
+static uint8 local_mac[ETHADDR_LEN] = {0x52, 0x54, 0x00, 0x12, 0x34, 0x56};
 static uint32 local_ip = MAKE_IP_ADDR(10, 0, 2, 15);
 
 // qemu host's ethernet address.
-static uint8 host_mac[ETHADDR_LEN] = { 0x52, 0x55, 0x0a, 0x00, 0x02, 0x02 };
+static uint8 host_mac[ETHADDR_LEN] = {0x52, 0x55, 0x0a, 0x00, 0x02, 0x02};
 
 static struct spinlock netlock;
 
 // Limits for the per-port receive queues
-#define MAX_PORTS 16
+#define MAX_PORTS      16
 #define PORT_QUEUE_LEN 16
 
 struct pkt {
@@ -46,7 +46,9 @@ netinit(void)
 }
 
 // Return the bound port entry for num or 0 if not bound
-static struct port *port_lookup(uint16 num) {
+static struct port *
+port_lookup(uint16 num)
+{
   for (int i = 0; i < MAX_PORTS; i++)
     if (ports[i].bound && ports[i].num == num)
       return &ports[i];
@@ -54,17 +56,17 @@ static struct port *port_lookup(uint16 num) {
   return 0;
 }
 
-
 // free every queued packet and reset queue
-static void port_flush(struct port *p) {
-  while(p -> count > 0) {
-    kfree(p -> q[p -> head].buffer);
-    p -> head = (p -> head + 1) % PORT_QUEUE_LEN;
-    p -> count --;
+static void
+port_flush(struct port *p)
+{
+  while (p->count > 0) {
+    kfree(p->q[p->head].buffer);
+    p->head = (p->head + 1) % PORT_QUEUE_LEN;
+    p->count--;
   }
-  p -> head = 0;
+  p->head = 0;
 }
-
 
 //
 // bind(int port)
@@ -75,7 +77,7 @@ uint64
 sys_bind(void)
 {
   int num;
-  argint(0 , &num);
+  argint(0, &num);
 
   if (num <= 0 || num > 0xffff)
     return -1;
@@ -108,10 +110,10 @@ uint64
 sys_unbind(void)
 {
   int num;
-  argint(0 , &num);
+  argint(0, &num);
 
   acquire(&netlock);
-  
+
   struct port *p = port_lookup(num);
 
   if (p == 0) {
@@ -120,7 +122,7 @@ sys_unbind(void)
   }
 
   port_flush(p);
-  p -> bound = 0;
+  p->bound = 0;
   wakeup(p);
   release(&netlock);
 
@@ -128,15 +130,18 @@ sys_unbind(void)
 }
 
 // Pop the oldest packet of port
-static struct pkt port_dequeue(struct port *p) {
-  struct pkt pkt = p -> q[p -> head];
-  p -> head = (p -> head + 1) % PORT_QUEUE_LEN;
-  p -> count--;
+static struct pkt
+port_dequeue(struct port *p)
+{
+  struct pkt pkt = p->q[p->head];
+  p->head = (p->head + 1) % PORT_QUEUE_LEN;
+  p->count--;
   return pkt;
 }
 
-
-static int port_wait_pop(uint16 num , struct pkt *out) {
+static int
+port_wait_pop(uint16 num, struct pkt *out)
+{
   acquire(&netlock);
   for (;;) {
     struct port *p = port_lookup(num);
@@ -145,7 +150,7 @@ static int port_wait_pop(uint16 num , struct pkt *out) {
       return -1;
     }
 
-    if (p -> count > 0) {
+    if (p->count > 0) {
       *out = port_dequeue(p);
       release(&netlock);
       return 0;
@@ -199,14 +204,16 @@ sys_recv(void)
   uint16 sport = ntohs(udp->sport);
 
   int payload_len = ntohs(udp->ulen) - sizeof(struct udp);
-  int n = payload_len < maxlen ? payload_len : maxlen;  // truncate to maxlen
+  int n = payload_len < maxlen ? payload_len : maxlen; // truncate to maxlen
 
   struct proc *p = myproc();
-  int ok = copyout(p->pagetable, p->sz, srcaddr, (char *)&src, sizeof(src)) >= 0 &&
-           copyout(p->pagetable, p->sz, sportaddr, (char *)&sport, sizeof(sport)) >= 0 &&
-           copyout(p->pagetable, p->sz, bufaddr, (char *)(udp + 1), n) >= 0;
+  int ok =
+    copyout(p->pagetable, p->sz, srcaddr, (char *)&src, sizeof(src)) >= 0 &&
+    copyout(p->pagetable, p->sz, sportaddr, (char *)&sport, sizeof(sport)) >=
+      0 &&
+    copyout(p->pagetable, p->sz, bufaddr, (char *)(udp + 1), n) >= 0;
 
-  kfree(pkt.buffer);  // freed on both success and failure paths
+  kfree(pkt.buffer); // freed on both success and failure paths
   return ok ? n : -1;
 }
 
@@ -225,7 +232,7 @@ in_cksum(const unsigned char *addr, int len)
    * sequential 16 bit words to it, and at the end, fold back all the
    * carry bits from the top 16 bits into the lower 16 bits.
    */
-  while (nleft > 1)  {
+  while (nleft > 1) {
     sum += *w++;
     nleft -= 2;
   }
@@ -265,17 +272,17 @@ sys_send(void)
   argint(4, &len);
 
   int total = len + sizeof(struct eth) + sizeof(struct ip) + sizeof(struct udp);
-  if(total > PGSIZE)
+  if (total > PGSIZE)
     return -1;
 
   char *buf = kalloc();
-  if(buf == 0){
+  if (buf == 0) {
     printk("sys_send: kalloc failed\n");
     return -1;
   }
   memset(buf, 0, PGSIZE);
 
-  struct eth *eth = (struct eth *) buf;
+  struct eth *eth = (struct eth *)buf;
   memmove(eth->dhost, host_mac, ETHADDR_LEN);
   memmove(eth->shost, local_mac, ETHADDR_LEN);
   eth->type = htons(ETHTYPE_IP);
@@ -298,7 +305,7 @@ sys_send(void)
   udp->ulen = htons(len + sizeof(struct udp));
 
   char *payload = (char *)(udp + 1);
-  if(copyin(p->pagetable, p->sz, payload, bufaddr, len) < 0){
+  if (copyin(p->pagetable, p->sz, payload, bufaddr, len) < 0) {
     kfree(buf);
     printk("send: copyin failed\n");
     return -1;
@@ -310,35 +317,40 @@ sys_send(void)
 }
 
 // Total bytes of Ethernet + IP + UDP headers
-#define UDP_HDRS_LEN (sizeof(struct eth) + sizeof(struct ip) + sizeof(struct  udp))
+#define UDP_HDRS_LEN                                                           \
+  (sizeof(struct eth) + sizeof(struct ip) + sizeof(struct udp))
 
 // Append a packet to the port's ring. Caller must hold netlock
-static int port_enqueue(struct port *p , char *buffer , int len) {
-  if (p -> count >= PORT_QUEUE_LEN)
+static int
+port_enqueue(struct port *p, char *buffer, int len)
+{
+  if (p->count >= PORT_QUEUE_LEN)
     return -1;
-  
-  int tail = (p -> head + p -> count) % PORT_QUEUE_LEN;
-  p -> q[tail].buffer = buffer;
-  p -> q[tail].len = len;
-  p -> count++;
+
+  int tail = (p->head + p->count) % PORT_QUEUE_LEN;
+  p->q[tail].buffer = buffer;
+  p->q[tail].len = len;
+  p->count++;
   return 0;
 }
 
 // True if buffer holds a well-formed UDP datagram
-static int udp_frame_ok(char *buffer , int len) {
-  if (len < (int) UDP_HDRS_LEN)
+static int
+udp_frame_ok(char *buffer, int len)
+{
+  if (len < (int)UDP_HDRS_LEN)
     return 0;
 
   struct ip *ip = (struct ip *)(buffer + sizeof(struct eth));
 
-  if (ip -> ip_p != IPPROTO_UDP)
+  if (ip->ip_p != IPPROTO_UDP)
     return 0;
 
   struct udp *udp = (struct udp *)(ip + 1);
-  int ulen = ntohs(udp -> ulen);
+  int ulen = ntohs(udp->ulen);
 
-  return ulen >= (int) sizeof(struct udp) &&
-    (int)(sizeof(struct eth) + sizeof(struct ip)) + ulen <= len;
+  return ulen >= (int)sizeof(struct udp) &&
+         (int)(sizeof(struct eth) + sizeof(struct ip)) + ulen <= len;
 }
 
 void
@@ -346,23 +358,23 @@ ip_rx(char *buf, int len)
 {
   // don't delete this printk; make grade depends on it.
   static int seen_ip = 0;
-  if(seen_ip == 0)
+  if (seen_ip == 0)
     printk("ip_rx: received an IP packet\n");
   seen_ip = 1;
 
-  if (!udp_frame_ok(buf , len)) {
+  if (!udp_frame_ok(buf, len)) {
     kfree(buf);
     return;
   }
 
-  struct ip *ip = (struct ip*)(buf + sizeof(struct eth));
+  struct ip *ip = (struct ip *)(buf + sizeof(struct eth));
   struct udp *udp = (struct udp *)(ip + 1);
-  uint16 dport = ntohs(udp -> dport);
+  uint16 dport = ntohs(udp->dport);
 
   acquire(&netlock);
   struct port *p = port_lookup(dport);
 
-  if (p == 0 || port_enqueue(p , buf , len) < 0) {
+  if (p == 0 || port_enqueue(p, buf, len) < 0) {
     release(&netlock);
     kfree(buf);
     return;
@@ -383,23 +395,25 @@ arp_rx(char *inbuf)
 {
   static int seen_arp = 0;
 
-  if(seen_arp){
+  if (seen_arp) {
     kfree(inbuf);
     return;
   }
   printk("arp_rx: received an ARP packet\n");
   seen_arp = 1;
 
-  struct eth *ineth = (struct eth *) inbuf;
-  struct arp *inarp = (struct arp *) (ineth + 1);
+  struct eth *ineth = (struct eth *)inbuf;
+  struct arp *inarp = (struct arp *)(ineth + 1);
 
   char *buf = kalloc();
-  if(buf == 0)
+  if (buf == 0)
     panic("send_arp_reply");
-  
-  struct eth *eth = (struct eth *) buf;
-  memmove(eth->dhost, ineth->shost, ETHADDR_LEN); // ethernet destination = query source
-  memmove(eth->shost, local_mac, ETHADDR_LEN); // ethernet source = xv6's ethernet address
+
+  struct eth *eth = (struct eth *)buf;
+  memmove(eth->dhost, ineth->shost,
+          ETHADDR_LEN); // ethernet destination = query source
+  memmove(eth->shost, local_mac,
+          ETHADDR_LEN); // ethernet source = xv6's ethernet address
   eth->type = htons(ETHTYPE_ARP);
 
   struct arp *arp = (struct arp *)(eth + 1);
@@ -426,13 +440,13 @@ arp_rx(char *inbuf)
 void
 net_rx(char *buf, int len)
 {
-  struct eth *eth = (struct eth *) buf;
+  struct eth *eth = (struct eth *)buf;
 
-  if(len >= sizeof(struct eth) + sizeof(struct arp) &&
-     ntohs(eth->type) == ETHTYPE_ARP){
+  if (len >= sizeof(struct eth) + sizeof(struct arp) &&
+      ntohs(eth->type) == ETHTYPE_ARP) {
     arp_rx(buf);
-  } else if(len >= sizeof(struct eth) + sizeof(struct ip) &&
-     ntohs(eth->type) == ETHTYPE_IP){
+  } else if (len >= sizeof(struct eth) + sizeof(struct ip) &&
+             ntohs(eth->type) == ETHTYPE_IP) {
     ip_rx(buf, len);
   } else {
     printk("net_rx: unknown ether type %x\n", ntohs(eth->type));
