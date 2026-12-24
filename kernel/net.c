@@ -20,10 +20,49 @@ static uint8 host_mac[ETHADDR_LEN] = { 0x52, 0x55, 0x0a, 0x00, 0x02, 0x02 };
 
 static struct spinlock netlock;
 
+// Limits for the per-port receive queues
+#define MAX_PORTS 16
+#define PORT_QUEUE_LEN 16
+
+struct pkt {
+  char *buffer;
+  int len;
+};
+
+struct port {
+  int bound;
+  uint16 num;
+  struct pkt q[PORT_QUEUE_LEN];
+  int head;
+  int count;
+};
+
+static struct port ports[MAX_PORTS];
+
 void
 netinit(void)
 {
   initlock(&netlock, "netlock");
+}
+
+// Return the bound port entry for num or 0 if not bound
+static struct port *port_lookup(uint16 num) {
+  for (int i = 0; i < MAX_PORTS; i++)
+    if (ports[i].bound && ports[i].num == num)
+      return &ports[i];
+
+  return 0;
+}
+
+
+// free every queued packet and reset queue
+static void port_flush(struct port *p) {
+  while(p -> count > 0) {
+    kfree(p -> q[p -> head].buffer);
+    p -> head = (p -> head + 1) % PORT_QUEUE_LEN;
+    p -> count --;
+  }
+  p -> head = 0;
 }
 
 
@@ -35,10 +74,28 @@ netinit(void)
 uint64
 sys_bind(void)
 {
-  //
-  // Your code here.
-  //
+  int num;
+  argint(0 , &num);
 
+  if (num <= 0 || num > 0xffff)
+    return -1;
+
+  acquire(&netlock);
+  if (port_lookup(num)) {
+    release(&netlock);
+    return -1;
+  }
+
+  for (int i = 0; i < MAX_PORTS; i++)
+    if (!ports[i].bound) {
+      ports[i].bound = 1;
+      ports[i].num = num;
+      ports[i].head = 0;
+      ports[i].count = 0;
+      release(&netlock);
+      return 0;
+    }
+  release(&netlock);
   return -1;
 }
 
@@ -50,14 +107,57 @@ sys_bind(void)
 uint64
 sys_unbind(void)
 {
-  //
-  // Your code here.
-  //
+  int num;
+  argint(0 , &num);
+
+  acquire(&netlock);
+  
+  struct port *p = port_lookup(num);
+
+  if (p == 0) {
+    release(&netlock);
+    return -1;
+  }
+
+  port_flush(p);
+  p -> bound = 0;
+  wakeup(p);
+  release(&netlock);
 
   return 0;
 }
 
-//
+// Pop the oldest packet of port
+static struct pkt port_dequeue(struct port *p) {
+  struct pkt pkt = p -> q[p -> head];
+  p -> head = (p -> head + 1) % PORT_QUEUE_LEN;
+  p -> count--;
+  return pkt;
+}
+
+
+static int port_wait_pop(uint16 num , struct pkt *out) {
+  acquire(&netlock);
+  for (;;) {
+    struct port *p = port_lookup(num);
+    if (p == 0 || killed(myproc())) {
+      release(&netlock);
+      return -1;
+    }
+
+    if (p -> count > 0) {
+      *out = port_dequeue(p);
+      release(&netlock);
+      return 0;
+    }
+
+    sleep_prepare(p);
+    release(&netlock);
+    sleep();
+    acquire(&netlock);
+  }
+}
+
 // recv(int dport, int *src, short *sport, char *buf, int maxlen)
 // if there's a received UDP packet already queued that was
 // addressed to dport, then return it.
@@ -75,10 +175,39 @@ sys_unbind(void)
 uint64
 sys_recv(void)
 {
-  //
-  // Your code here.
-  //
-  return -1;
+  int dport;
+  uint64 srcaddr, sportaddr, bufaddr;
+  int maxlen;
+
+  argint(0, &dport);
+  argaddr(1, &srcaddr);
+  argaddr(2, &sportaddr);
+  argaddr(3, &bufaddr);
+  argint(4, &maxlen);
+
+  if (dport <= 0 || dport > 0xffff || maxlen < 0)
+    return -1;
+
+  struct pkt pkt;
+  if (port_wait_pop(dport, &pkt) < 0)
+    return -1;
+
+  // From here on the buffer is ours alone: no lock needed.
+  struct ip *ip = (struct ip *)(pkt.buffer + sizeof(struct eth));
+  struct udp *udp = (struct udp *)(ip + 1);
+  uint32 src = ntohl(ip->ip_src);
+  uint16 sport = ntohs(udp->sport);
+
+  int payload_len = ntohs(udp->ulen) - sizeof(struct udp);
+  int n = payload_len < maxlen ? payload_len : maxlen;  // truncate to maxlen
+
+  struct proc *p = myproc();
+  int ok = copyout(p->pagetable, p->sz, srcaddr, (char *)&src, sizeof(src)) >= 0 &&
+           copyout(p->pagetable, p->sz, sportaddr, (char *)&sport, sizeof(sport)) >= 0 &&
+           copyout(p->pagetable, p->sz, bufaddr, (char *)(udp + 1), n) >= 0;
+
+  kfree(pkt.buffer);  // freed on both success and failure paths
+  return ok ? n : -1;
 }
 
 // This code is lifted from FreeBSD's ping.c, and is copyright by the Regents
@@ -180,6 +309,38 @@ sys_send(void)
   return 0;
 }
 
+// Total bytes of Ethernet + IP + UDP headers
+#define UDP_HDRS_LEN (sizeof(struct eth) + sizeof(struct ip) + sizeof(struct  udp))
+
+// Append a packet to the port's ring. Caller must hold netlock
+static int port_enqueue(struct port *p , char *buffer , int len) {
+  if (p -> count >= PORT_QUEUE_LEN)
+    return -1;
+  
+  int tail = (p -> head + p -> count) % PORT_QUEUE_LEN;
+  p -> q[tail].buffer = buffer;
+  p -> q[tail].len = len;
+  p -> count++;
+  return 0;
+}
+
+// True if buffer holds a well-formed UDP datagram
+static int udp_frame_ok(char *buffer , int len) {
+  if (len < (int) UDP_HDRS_LEN)
+    return 0;
+
+  struct ip *ip = (struct ip *)(buffer + sizeof(struct eth));
+
+  if (ip -> ip_p != IPPROTO_UDP)
+    return 0;
+
+  struct udp *udp = (struct udp *)(ip + 1);
+  int ulen = ntohs(udp -> ulen);
+
+  return ulen >= (int) sizeof(struct udp) &&
+    (int)(sizeof(struct eth) + sizeof(struct ip)) + ulen <= len;
+}
+
 void
 ip_rx(char *buf, int len)
 {
@@ -189,12 +350,25 @@ ip_rx(char *buf, int len)
     printk("ip_rx: received an IP packet\n");
   seen_ip = 1;
 
-  printk("."); // help Tulip receive debugging; delete if you want to.
+  if (!udp_frame_ok(buf , len)) {
+    kfree(buf);
+    return;
+  }
 
-  //
-  // Your code here.
-  //
-  
+  struct ip *ip = (struct ip*)(buf + sizeof(struct eth));
+  struct udp *udp = (struct udp *)(ip + 1);
+  uint16 dport = ntohs(udp -> dport);
+
+  acquire(&netlock);
+  struct port *p = port_lookup(dport);
+
+  if (p == 0 || port_enqueue(p , buf , len) < 0) {
+    release(&netlock);
+    kfree(buf);
+    return;
+  }
+  wakeup(p);
+  release(&netlock);
 }
 
 //
